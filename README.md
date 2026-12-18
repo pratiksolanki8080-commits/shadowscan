@@ -2,115 +2,95 @@
 
 # ShadowScan
 
-**Find secrets that already leaked — then prove which ones are still live.**
+**A local-first CLI for finding likely credential leaks in files and Git history.**
 
-Built for security engineers who are tired of 400 entropy hits and zero actionable ones.
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)]()
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 </div>
 
----
+ShadowScan scans a repository's working tree and, optionally, recent Git patch history for common credential patterns. It favors actionable, redacted findings over printing raw values.
 
-### The actual pain
+## Features
 
-Every team has secrets in git history.  
-Most scanners dump hundreds of "possible" findings.  
-Security people then spend hours deciding which ones are real and which are already rotated.
+- Scans text files in the working tree while skipping common generated and binary directories.
+- Optionally inspects added lines in recent Git commit patches.
+- Recognizes patterns for AWS access keys, GitHub tokens, Slack tokens, Stripe live keys, OpenAI-style keys, JWTs, and selected generic secret assignments.
+- Redacts detected values in normal output.
+- De-duplicates findings and returns a non-zero exit code when findings are present.
 
-**ShadowScan does two jobs that matter:**
-
-1. Find high-confidence secret candidates (history + working tree)
-2. Optionally **verify** whether the credential is still live (fail-closed, opt-in)
-
-No dashboard. No enterprise sales call. One CLI that security people can actually run.
-
----
-
-### What it covers
-
-| Surface | How |
-|---------|-----|
-| Git working tree | Fast path scan |
-| Full git history | `git log -p` style extraction |
-| Common secret shapes | AWS, GitHub, Slack, OpenAI, Stripe, generic high-entropy |
-| Live verification | Opt-in checks for a few high-value types (AWS / GitHub style) |
-
-Designed to be useful on a laptop during an incident or a repo review.
-
----
-
-### Quick start
+## Quick start
 
 ```bash
 git clone https://github.com/pratiksolanki8080-commits/shadowscan
 cd shadowscan
+python -m venv .venv
+
+# Windows
+.venv\\Scripts\\activate
+
+# macOS / Linux
+source .venv/bin/activate
+
 pip install -e .
+```
 
-# Scan current repo (working tree + recent history)
+Scan the current working tree:
+
+```bash
 shadowscan .
-
-# Full history (slower)
-shadowscan . --history
-
-# Only high-confidence + try to verify live status
-shadowscan . --history --verify
 ```
 
-Example output:
+Include recent Git history:
 
+```bash
+shadowscan . --history --max-commits 200
 ```
+
+## Example output
+
+```text
 [HIGH] github_pat  path=src/config.py:42
        value=ghp_********************************
-       verify=LIVE (token accepted)
 
 [MED]  generic_secret  path=scripts/deploy.sh:18
        value=sk-********************************
-       verify=skipped
 
-Summary: 2 findings (1 live)
+Summary: 2 findings
 ```
 
----
+The values above are illustrative. Real output redacts detected values by default.
 
-### Why this is useful for cybersecurity people
+## How it works
 
-- **Incident response:** “Did this key ever hit git?” → answer in one command
-- **Repo offboarding / acquisition diligence:** fast history sweep
-- **Agent / CI log review:** same patterns show up in agent traces and build logs
-- **Less noise:** prioritises known formats over pure entropy spam
+1. Walks eligible files in the working tree.
+2. Uses targeted regular expressions for known token shapes.
+3. Applies an entropy check to selected generic secret assignments.
+4. For history scans, parses added lines from `git log -p` output.
+5. De-duplicates matches and reports severity, path, line, and a redacted value.
 
-It is not a replacement for Gitleaks / TruffleHog at enterprise scale.  
-It is a sharp, local, honest tool you can trust when you need a quick true answer.
+## Current scope and limitations
 
----
+- **Live credential verification is not implemented.** The `--verify` CLI option is currently a placeholder and reports that verification is not implemented; it does not contact credential providers.
+- Pattern matching can miss secrets and can produce false positives. A clean scan is not proof that a repository contains no credentials.
+- The history scan is bounded by `--max-commits` and examines patch additions, not every possible Git object or every historical storage mechanism.
+- ShadowScan is a small portfolio tool, not a replacement for mature secret-scanning products in production security programs.
 
-### Design rules
+## Development
 
-1. Prefer **precision** over recall on the default path  
-2. Verification is **opt-in** and clearly marked  
-3. Never print full secrets in normal output (redact by default)  
-4. Zero required cloud accounts — pure local scan works offline  
-5. Exit codes that CI can use (`0` clean, `1` findings, `2` error)
+```bash
+pip install -e ".[dev]"
+pytest
+```
 
----
+## Roadmap
 
-### Roadmap
+- Add focused tests for detector patterns and Git-history parsing.
+- Add structured JSON / SARIF output.
+- Implement provider-specific verification behind explicit opt-in controls.
+- Add configurable exclusions and scan-depth controls.
 
-- [x] Core detectors + CLI
-- [x] Git history walk
-- [x] Redacted output + exit codes
-- [ ] More verifiers (Slack, Stripe, OpenAI)
-- [ ] SARIF output for PR comments
-- [ ] Pre-commit hook wrapper
+## Author
 
----
+**Pratik Solanki** · [GitHub](https://github.com/pratiksolanki8080-commits) · [Email](mailto:pratiksolanki8080@gmail.com)
 
-### Built by
-
-**Pratik Solanki**  
-Also building [Agent Kill Switch](https://github.com/pratiksolanki8080-commits/agent-kill-switch) and agent infrastructure tools.  
-Open to AI / security / platform internships.
-
-If this saves you an hour on an incident, star it.
